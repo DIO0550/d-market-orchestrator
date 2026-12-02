@@ -27,7 +27,7 @@
 | `plan-reviewer` | opus | medium | |
 | `implementer` | opus | medium | 手戻り（ループの回数）を減らす |
 | `goal-checker` | haiku | medium | 確かめ方どおりに実行して判定するだけ |
-| `solution-reviewer` | opus | medium | 1 回目と方式を変えた回だけ |
+| `solution-reviewer` | opus | medium | 1 回目・方式を変えた回・前提の再確認で方式を疑った回だけ |
 | `code-quality-reviewer` | opus | low | |
 | `security-reviewer` | opus | low | 条件に当たる回だけ |
 | `performance-reviewer` | haiku | low | 条件に当たる回だけ |

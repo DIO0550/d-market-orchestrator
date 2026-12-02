@@ -4,7 +4,7 @@ description: "計画 → 目標確定 → 目標を満たすまで実装・検�
 disable-model-invocation: true
 argument-hint: "[タスクの説明 | #Issue番号 | --resume [番号]]"
 effort: medium
-allowed-tools: Bash(ls *), Bash(mkdir -p *), Bash(printf *), Bash(echo *), Bash(cat *), Bash(command -v *), Bash(git rev-parse *), Bash(git status *), Bash(git diff *), Bash(git ls-files *), Bash(git log *), Bash(git check-ignore *), Bash(git add *), Bash(git commit *), Bash(git switch *), Bash(git branch *)
+allowed-tools: Bash(ls *), Bash(mkdir -p *), Bash(printf *), Bash(echo *), Bash(cat *), Bash(command -v *), Bash(git rev-parse *), Bash(git status *), Bash(git diff *), Bash(git ls-files *), Bash(git log *), Bash(git ls-remote *), Bash(git check-ignore *), Bash(git add *), Bash(git commit *), Bash(git switch *), Bash(git branch *)
 ---
 
 # Harness Loop
@@ -36,6 +36,7 @@ allowed-tools: Bash(ls *), Bash(mkdir -p *), Bash(printf *), Bash(echo *), Bash(
 - **最初のサブエージェントを起動する前**: [subagents.md](references/subagents.md)（呼び方・model / effort の一覧・トークンの抑え方）
 - **判断に迷ったとき・エスカレーションするとき・`--resume`**: [escalation-and-resume.md](references/escalation-and-resume.md)（エスカレーション条件 A〜D と再開の手順）
 - **ループの 1 回目に入る前**: [work-types.md](references/work-types.md)（2 つの工程に分ける手順と、`goal.md` の種類の節。種類の決め方は planner がフェーズ 1 で読む）
+- **同じ指摘が戻ってくる・同じ検査が同じ原因で 2 回落ちる・レビューが収束しない・前進が無いとき**: [premise-recheck.md](references/premise-recheck.md)（局所の修正を重ねる前に前提を確かめ直す。合図の正確な定義もここ）
 
 記号: テンプレートは `{TPL}` = `${CLAUDE_PLUGIN_ROOT}/skills/harness-loop/assets/templates/`、参照資料は `{REF}` = 同じく `references/`、run フォルダ（リポジトリのルートからの相対パス）は `{dir}`、依頼に含まれていた Issue 番号は `{ISSUE}`（あれば）。
 
@@ -52,11 +53,15 @@ allowed-tools: Bash(ls *), Bash(mkdir -p *), Bash(printf *), Bash(echo *), Bash(
 ## フェーズ 4: PR
 
 1. `echo pr > {dir}/STATE`（`guard-pr.sh` は STATE が `pr` で、完了条件がすべて `■` のときだけ PR の作成を通す）
-2. `git push -u origin HEAD`
-3. `{TPL}/pr-body.md` を埋めて PR を作る（`gh pr create --base <ベースブランチ> --body-file <一時ファイル>` か GitHub の MCP）。`{ISSUE}` があるときだけ本文に `Closes #{ISSUE}`。種類が `feature` / `bugfix` なら work-types.md のその種類の PR の節に従う
-4. CI の結果を確かめられる環境なら 1 度確かめる。落ちていて原因がこの変更にあるなら、`echo looping > {dir}/STATE` にしてループへ戻る（上限の回数に含める）。この変更と関係の無い失敗なら PR の本文に書く
-5. `echo done > {dir}/STATE`
-6. ユーザーへは PR の URL と要点（満たした完了条件・ループの回数・確認してほしい判断・未対応の指摘）を短く報告する
+2. **push の直前に、リモートの先端と既存の PR を照会し直す**（`git ls-remote origin <ブランチ>`、`gh pr list --head <ブランチ>` など。手元の追跡ブランチだけで決めない）。他のセッションのコミットで先へ進んでいるなら混ぜずにユーザーに確かめる。同じブランチの PR が既にあるなら作らない（この run が前に作ったものなら、push してその PR で手順 5 へ。そうでなければユーザーに確かめる）。照会に失敗したら「無い」にしない
+3. `git push -u origin HEAD`（rebase・force-push はしない）
+4. `{TPL}/pr-body.md` を埋めて PR を作る（`gh pr create --base <ベースブランチ> --body-file <一時ファイル>` か GitHub の MCP）。`{ISSUE}` があるときだけ本文に `Closes #{ISSUE}`。種類が `feature` / `bugfix` なら work-types.md のその種類の PR の節に従う
+5. CI の結果を確かめられる環境なら 1 度確かめる。**実行中・取得できない・必要なチェックが `cancelled` / `skipped` は「成功」にしない**（報告で「未確認」と書く）
+   - 落ちていたら、失敗したジョブ・ステップ・ログの末尾を特定し、同じ版で手元の検査を走らせて再現を試みる（再現できなければ、試した条件と CI との違いを書く）
+   - 原因がこの変更にあるなら、`echo looping > {dir}/STATE` にしてループへ戻る（上限の回数に含める）。同じ検査が同じ原因で 2 回目に落ちたなら、先に [premise-recheck.md](references/premise-recheck.md)
+   - この変更と関係の無い失敗なら、根拠を添えて PR の本文に書く。原因の分からない失敗を一時的な障害として扱わない。**テストを無効にする・設定を緩めることで通さない**
+6. `echo done > {dir}/STATE`。PR のマージと自動マージの設定はしない（人に引き渡す）
+7. ユーザーへは PR の URL と要点（満たした完了条件・ループの回数・確認してほしい判断・未対応の指摘・CI の結果と未確認のもの）を短く報告する
 
 ## run フォルダ
 
